@@ -1,0 +1,10 @@
+# Python packages. Versions used for the reported results: numpy 2.5, scipy 1.18, piqp 0.6.4,
+# pycutest 1.8, clarabel 0.11, matplotlib 3.11 (Python 3.13).
+# CUTEst, SIFDecode, ARCHDefs and the SIF files are not Python packages; see README.md, Section 1.
+numpy>=2.0
+scipy>=1.13
+piqp==0.6.4
+pycutest>=1.8
+clarabel>=0.11      # only for code/check_kkt_clarabel.py
+matplotlib>=3.8     # only for examples/example2.py
+pytest              # optional, to run examples/test_gamma_independence.py with pytest

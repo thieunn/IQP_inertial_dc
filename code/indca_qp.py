@@ -1,7 +1,7 @@
 """
 indca_qp.py -- InDCA1 (gamma>0) / DCA (gamma=0) for
         min 1/2 x'Qx + q'x   s.t.  x in C = {x : cl <= Jx <= cu, bl <= x <= bu}
-with C handled EXACTLY by a convex QP solver (PIQP) at every iteration.
+with C handled by a convex QP solver (PIQP) followed by high-accuracy active-set polishing at every iteration.
 
 Mapping to the paper's one-sided form Ax >= b (eq. (13)):
     equality  J_i x = c_i          ->  J_i x >= c_i  and  -J_i x >= -c_i
@@ -25,12 +25,17 @@ class _PolishedQP:
     Stage 1: PIQP (proximal interior-point method, sparse KKT factorisation; eps_abs = 1e-9, eps_rel = 1e-10;
              set up once, only the linear term changes between calls; if the status is not 'solved' the call
              is repeated with the Ruiz preconditioner switched off, and if that fails a RuntimeError is raised).
-    Stage 2: active-set polishing (as in OSQP): the constraints whose slack at the PIQP point is <= tau_act
-             are taken as equalities and the resulting equality-constrained QP is solved exactly (sparse LU of
-             its KKT matrix + 2 steps of iterative refinement). The polished point is accepted only if it is
-             feasible (violation <= 1e-9 (1+|rhs|)), all inequality multipliers are >= -1e-9 (1+||c||_inf),
-             and it lies within 1e-3 of the PIQP point; then it is the EXACT solution of the QP (KKT conditions
-             hold). Otherwise the PIQP point is returned. Interior-point points are only sqrt(gap)-accurate
+    Stage 2: high-accuracy active-set polishing (as in OSQP): the constraints whose slack at the PIQP point is
+             <= tau_act are taken as equalities and the resulting equality-constrained QP is solved by a sparse LU
+             factorisation of its KKT matrix + 2 steps of iterative refinement. Before the polished point is
+             accepted, its feasibility and the KKT conditions of the subproblem are checked explicitly:
+               (i)   primal feasibility: violation of every row <= 1e-9 (1+|rhs|);
+               (ii)  dual feasibility: all multipliers of the active inequality rows >= -1e-9 (1+||c||_inf);
+               (iii) stationarity: ||P x + c - M_A' mu||_inf <= 1e-9 (1+||c||_inf+||P x||_inf);
+               (iv)  complementarity holds by construction (inactive rows have zero multipliers);
+               (v)   the polished point lies within 1e-3 of the PIQP point.
+             If any check fails, the PIQP point is returned (counted in npolish_rejected).
+             Interior-point points are only sqrt(gap)-accurate
              (about 1e-5 near degenerate vertices), which is why polishing is used."""
     def _init(self, P, J, cl, cu, bl, bu, eps_abs=1e-9, eps_rel=1e-10, max_iter=3000):
         import piqp
@@ -63,6 +68,7 @@ class _PolishedQP:
             self.solvers.append(s)
         self.piqp = piqp; self.nsolves = 0; self.nfallback = 0; self.primary = 0
         self.npolished = 0; self.npolish_rejected = 0
+        self.max_stat_res = 0.0   # largest ratio (stationarity residual / its tolerance) over accepted polished points
 
     def _polish(self, x, c):
         n = self.n
@@ -96,6 +102,12 @@ class _PolishedQP:
         neq = self.Aeq.shape[0]
         if mu[neq:].size and np.min(mu[neq:]) < -1e-9 * scale_c:
             return None
+        Px = self.P @ xp
+        stat = Px + c - (MA.T @ mu if m else 0.0)            # explicit stationarity residual
+        stat_tol = 1e-9 * (1.0 + float(np.max(np.abs(c))) + float(np.max(np.abs(Px))))
+        if np.max(np.abs(stat)) > stat_tol:
+            return None
+        self.max_stat_res = max(self.max_stat_res, float(np.max(np.abs(stat))) / stat_tol)  # <= 1 if accepted
         if np.linalg.norm(xp - x) > 1e-3 * (1.0 + np.linalg.norm(x)):
             return None
         return xp

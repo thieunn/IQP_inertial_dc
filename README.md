@@ -2,15 +2,20 @@
 
 T.H. Cuong, Y. Lim, N.N. Thieu, N.D. Yen — Journal of Global Optimization, manuscript JOGO-D-24-00212
 
-This folder reproduces every numerical result of the revised manuscript (Tables 1–7, Figures 1–2) and the
+This repository reproduces every numerical result of the revised manuscript (Tables 1–7, Figures 1–2) and the
 audit tables R1–R2 of the response letter.
 
 ```
+README.md
+requirements.txt Python packages (see Section 1)
 code/            algorithms, CUTEst interface, batch runs, table builders
 code/results3/   archived results of all 72 paired runs: one JSON file per (problem, start) and the
-                 start and returned points of every method (.npy)
+                 start and returned points of every method (.npy); 72 JSON + 450 .npy files
 examples/        Example 1 (Tables 1-4), Example 2 (Figures 1-2), unit test
 ```
+
+All scripts in `code/` read and write the results in `code/results3/` (the folder next to the scripts), so this
+folder must stay inside `code/`.
 
 The archived results in `code/results3/` were regenerated with these scripts in October 2026. Running
 `python3 assemble.py` on them reproduces Tables 5, 6, 7, R1 and R2 and all numbers quoted in Section 3.3
@@ -56,9 +61,17 @@ Run the commands from the folder indicated in the first column.
 | §3.1: independent check of the KKT residuals with a second QP solver (Clarabel) | `code/`: `python3 check_kkt_clarabel.py` (after the batch) | printed |
 
 The batch runs two problems in parallel and skips pairs that are already finished, so it can be restarted.
-It takes several hours; the run times reported in Tables 5–7 were measured on
-[fill in: CPU, number of threads, operating system]. Run times depend on the machine; objective values,
-iteration counts and KKT residuals do not.
+It takes several hours. The run times reported in Tables 5–7 were measured on the following machine:
+
+| | |
+|---|---|
+| CPU | [fill in: model, e.g. Intel Core i7-xxxx, number of physical cores] |
+| Threads | two runs in parallel, each single-threaded [check: OMP_NUM_THREADS / BLAS threads] |
+| RAM | [fill in] |
+| Operating system | [fill in, e.g. Ubuntu 24.04 under WSL2 on Windows 11] |
+| Python and packages | Python 3.13, numpy 2.5, scipy 1.18, piqp 0.6.4, pycutest 1.8 |
+
+Run times depend on the machine; objective values, iteration counts and KKT residuals do not.
 
 ## 3. Settings (Section 3.3 of the manuscript)
 
@@ -71,8 +84,14 @@ iteration counts and KKT residuals do not.
   decomposition (a), line search from λ = min{2, λ̄_k}, test f(y + λd) ≤ f(y) − 0.1 λ²‖d‖², factor 0.5,
   performed only when d is a feasible direction at y.
 - **Stopping**: Tol = 10⁻⁶ (both tests of Algorithm 1; BDCA stops when ‖y^k − x^k‖ ≤ Tol), at most 5000 iterations.
-- **Subproblems**: PIQP (eps_abs = 10⁻⁹, eps_rel = 10⁻¹⁰), set up once per run, followed by exact active-set
-  polishing; if PIQP fails, one retry with the preconditioner switched off, then the run is aborted.
+- **Subproblems**: PIQP (eps_abs = 10⁻⁹, eps_rel = 10⁻¹⁰), set up once per run, followed by high-accuracy
+  active-set polishing (sparse LU of the KKT matrix of the equality-constrained QP on the active set, plus two
+  steps of iterative refinement). Before a polished point is accepted, its feasibility and the KKT conditions of
+  the subproblem are checked explicitly: constraint violation ≤ 10⁻⁹(1 + |rhs|) for every row, multipliers of
+  the active inequality rows ≥ −10⁻⁹(1 + ‖c‖_∞), stationarity residual ‖Px + c − M_Aᵀμ‖_∞ ≤ 10⁻⁹(1 + ‖c‖_∞ + ‖Px‖_∞),
+  complementarity by construction, and distance ≤ 10⁻³ from the PIQP point; otherwise the PIQP point is kept
+  (`code/indca_qp.py`, method `_PolishedQP._polish`). If PIQP fails, one retry with the preconditioner switched
+  off, then the run is aborted.
 - **Eigenvalues**: dense eigensolver for n ≤ 3000, Lanczos (`scipy.sparse.linalg.eigsh`) otherwise; not included
   in the reported times.
 - **Starts** (identical for all methods): seed 0: x⁰ = P_C(x⁰_CUTEst + 0.01 ξ), ξ ~ N(0, I);
