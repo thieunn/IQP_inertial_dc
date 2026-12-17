@@ -65,10 +65,10 @@ It takes several hours. The run times reported in Tables 5–7 were measured on 
 
 | | |
 |---|---|
-| CPU | [fill in: model, e.g. Intel Core i7-xxxx, number of physical cores] |
-| Threads | two runs in parallel, each single-threaded [check: OMP_NUM_THREADS / BLAS threads] |
-| RAM | [fill in] |
-| Operating system | [fill in, e.g. Ubuntu 24.04 under WSL2 on Windows 11] |
+| CPU | Intel Xeon Processor @ 2.10 GHz, 2 vCPUs (virtual machine) |
+| Threads | two runs in parallel (xargs -P 2 in run_cutest_batch.sh), one process each |
+| RAM | 8 GB |
+| Operating system | Linux, 64-bit |
 | Python and packages | Python 3.13, numpy 2.5, scipy 1.18, piqp 0.6.4, pycutest 1.8 |
 
 Run times depend on the machine; objective values, iteration counts and KKT residuals do not.
